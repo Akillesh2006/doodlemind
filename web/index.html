@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DoodleMind — Real-Time Sketch Recognition</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CDN (for utility resets; bespoke styles in style.css) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- ONNX Runtime Web (pinned to 1.20.1, WASM backend) -->
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+
+  <!-- canvas-confetti -->
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+
+  <!-- App styles -->
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+
+<!-- ============================================================
+     Loading Overlay
+     ============================================================ -->
+<div id="loading-overlay">
+  <div class="load-logo">🧠 DoodleMind</div>
+  <div class="load-spinner"></div>
+  <div class="load-status" id="load-status">Initialising…</div>
+</div>
+
+<!-- Error banner (shown when model/data files are missing) -->
+<div class="error-banner" id="error-banner"></div>
+
+<!-- ============================================================
+     Header & Navigation
+     ============================================================ -->
+<header class="site-header">
+  <div class="header-inner">
+    <span class="logo">🧠 DoodleMind</span>
+    <nav>
+      <button class="nav-tab active" data-tab="draw">✏️ Draw</button>
+      <button class="nav-tab" data-tab="brain">🔬 Brain View</button>
+      <button class="nav-tab" data-tab="game">🎮 Game</button>
+      <button class="nav-tab" data-tab="dashboard">📊 Dashboard</button>
+      <button class="nav-tab" data-tab="about">ℹ️ About</button>
+    </nav>
+  </div>
+</header>
+
+<!-- ============================================================
+     SCREEN 1: Draw
+     ============================================================ -->
+<main>
+
+<section id="screen-draw" class="screen active" style="max-width:1280px;margin:auto;padding:1.5rem 1.25rem 3rem;">
+  <div style="display:grid;grid-template-columns:1fr 320px;gap:1.25rem;align-items:start;" class="draw-grid">
+
+    <!-- Left: canvas -->
+    <div>
+      <div class="canvas-wrap">
+        <canvas id="draw-canvas"></canvas>
+        <div class="canvas-hint">
+          <span class="hint-icon">✏️</span>
+          <span class="hint-text">Draw anything — I'll guess what it is!</span>
+          <span class="hint-text" style="font-size:.75rem;margin-top:.25rem;">Z to undo · C to clear</span>
+        </div>
+      </div>
+      <div class="canvas-buttons">
+        <button class="btn" id="btn-undo">↩ Undo <kbd style="font-size:.7rem;opacity:.6;">Z</kbd></button>
+        <button class="btn" id="btn-clear">🗑 Clear <kbd style="font-size:.7rem;opacity:.6;">C</kbd></button>
+      </div>
+    </div>
+
+    <!-- Right: predictions panel -->
+    <div class="predictions-panel">
+
+      <!-- Confidence ring -->
+      <div class="glass confidence-ring-wrap">
+        <svg class="ring-svg" width="110" height="110" viewBox="0 0 110 110">
+          <defs>
+            <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%"   stop-color="#22d3ee" />
+              <stop offset="100%" stop-color="#a855f7" />
+            </linearGradient>
+          </defs>
+          <circle class="ring-bg" cx="55" cy="55" r="42" />
+          <circle class="ring-fg" id="ring-fg" cx="55" cy="55" r="42"
+            style="stroke-dasharray:263.9;stroke-dashoffset:263.9;" />
+          <text x="55" y="50" text-anchor="middle" dominant-baseline="middle"
+            id="ring-label"
+            style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;fill:#fff;">--</text>
+          <text x="55" y="68" text-anchor="middle" dominant-baseline="middle"
+            id="ring-class"
+            style="font-size:9px;fill:#22d3ee;font-family:'Inter',sans-serif;"></text>
+        </svg>
+        <div class="ring-sentence" id="ring-sentence">Draw something to get a prediction…</div>
+      </div>
+
+      <!-- Top-5 bars -->
+      <div class="glass">
+        <div class="section-title" style="padding:.75rem 1rem 0;">Top 5 Predictions</div>
+        <div class="top5-list" id="top5-list">
+          <div style="color:#475569;font-size:.82rem;text-align:center;padding:.5rem 0;">
+            Start drawing to see predictions
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /predictions-panel -->
+  </div><!-- /draw-grid -->
+</section>
+
+<!-- Override grid on mobile -->
+<style>
+@media (max-width:860px) {
+  .draw-grid { grid-template-columns: 1fr !important; }
+}
+</style>
+
+<!-- ============================================================
+     SCREEN 2: Brain View
+     ============================================================ -->
+<section id="screen-brain" class="screen">
+
+  <h1 class="page-title">🔬 Brain View</h1>
+  <p style="color:#94a3b8;font-size:.88rem;margin-bottom:1.25rem;">
+    What the CNN "sees" — the 28×28 model input, raw feature maps from layer 1 (stroke & edge detectors) and layer 2 (part detectors).
+    Draw on the Draw tab; this view updates live.
+  </p>
+
+  <!-- Top row: input + sample -->
+  <div style="display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:1.25rem;">
+
+    <div class="glass brain-panel" style="min-width:160px;">
+      <div class="section-title">Model Input (28×28)</div>
+      <canvas id="brain-input-canvas" width="28" height="28"
+        style="width:112px;height:112px;image-rendering:pixelated;border-radius:6px;border:1px solid rgba(255,255,255,0.1);"></canvas>
+      <div class="brain-caption">Exact tensor fed to the CNN</div>
+    </div>
+
+    <div class="glass brain-panel" style="min-width:160px;">
+      <div class="section-title" id="brain-pred-label">Dataset Sample</div>
+      <canvas id="brain-sample-canvas" width="28" height="28"
+        style="width:112px;height:112px;image-rendering:pixelated;border-radius:6px;border:1px solid rgba(255,255,255,0.1);"></canvas>
+      <div class="brain-caption">Real Quick, Draw! sample of predicted class</div>
+    </div>
+
+  </div>
+
+  <!-- Feature maps -->
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
+
+    <div class="glass" style="padding:1rem;">
+      <div class="section-title">Layer 1 Feature Maps (first 16 of 32 channels, 28×28)</div>
+      <div class="brain-caption" style="margin-bottom:.75rem;">Detects strokes, edges and orientations</div>
+      <div class="feature-grid" id="brain-feat1-grid"></div>
+    </div>
+
+    <div class="glass" style="padding:1rem;">
+      <div class="section-title">Layer 2 Feature Maps (top 16 of 64 channels, 14×14)</div>
+      <div class="brain-caption" style="margin-bottom:.75rem;">Combines edges into parts and local shapes</div>
+      <div class="feature-grid" id="brain-feat2-grid"></div>
+    </div>
+
+  </div>
+
+  <p style="color:#475569;font-size:.78rem;margin-top:1rem;">
+    Both grids use inferno colormap, min-max normalised per channel. Brighter = stronger activation.
+  </p>
+</section>
+
+<!-- ============================================================
+     SCREEN 3: Game
+     ============================================================ -->
+<section id="screen-game" class="screen">
+  <h1 class="page-title">🎮 Quick Draw Game</h1>
+
+  <!-- Start screen -->
+  <div id="game-start-screen" style="display:flex;flex-direction:column;align-items:center;gap:1.5rem;">
+    <div class="glass game-card" style="max-width:420px;text-align:center;">
+      <div style="font-size:3rem;">🎨</div>
+      <h2 style="font-family:'Space Grotesk',sans-serif;font-size:1.4rem;font-weight:700;color:#fff;">
+        Can you fool the AI?
+      </h2>
+      <p style="color:#94a3b8;font-size:.9rem;">
+        6 rounds · 20 seconds each<br>
+        Draw the class shown — win when the model recognises it at ≥60% confidence.
+      </p>
+      <button class="btn btn-primary" id="btn-start-game" style="margin-top:.5rem;padding:.6rem 2rem;font-size:1rem;">
+        ▶ Start Game
+      </button>
+    </div>
+  </div>
+
+  <!-- Round UI -->
+  <div id="game-round-ui" style="display:none;flex-direction:column;align-items:center;gap:1.25rem;">
+
+    <!-- Score dots -->
+    <div class="score-board" id="score-board"></div>
+
+    <!-- Prompt + timer -->
+    <div class="glass game-card">
+      <div class="game-prompt" id="game-prompt">Get ready…</div>
+
+      <div style="display:flex;align-items:center;gap:.75rem;width:100%;">
+        <div class="countdown-track" style="flex:1;">
+          <div class="countdown-fill" id="game-countdown-fill" style="width:100%"></div>
+        </div>
+        <div class="game-timer-label" id="game-timer-label">20s</div>
+      </div>
+
+      <!-- Drawing canvas -->
+      <div class="game-canvas-wrap">
+        <canvas id="game-canvas"></canvas>
+      </div>
+
+      <div class="game-status" id="game-status"></div>
+    </div>
+
+  </div><!-- /game-round-ui -->
+
+  <!-- End screen -->
+  <div id="game-end-screen" style="display:none;flex-direction:column;align-items:center;gap:1.25rem;">
+    <div class="glass game-card" style="text-align:center;max-width:600px;">
+      <div style="font-size:3rem;">🏆</div>
+      <div style="font-family:'Space Grotesk',sans-serif;font-size:2rem;font-weight:700;color:#fff;" id="end-score">0 / 6</div>
+      <div style="color:#94a3b8;font-size:.9rem;" id="end-avg-time"></div>
+      <div class="end-screen-cards" id="end-gallery" style="margin-top:1rem;"></div>
+      <button class="btn btn-primary" id="btn-play-again" style="margin-top:1rem;padding:.55rem 2rem;">
+        ↺ Play Again
+      </button>
+    </div>
+    <div class="score-board" id="score-board-end"></div>
+  </div>
+
+</section>
+
+<!-- ============================================================
+     SCREEN 4: Dashboard
+     ============================================================ -->
+<section id="screen-dashboard" class="screen">
+  <h1 class="page-title">📊 Dashboard</h1>
+
+  <!-- KPI tiles -->
+  <div class="kpi-row" style="margin-bottom:1.25rem;">
+    <div class="glass kpi-tile">
+      <div class="kpi-label">CNN TEST ACCURACY</div>
+      <div class="kpi-value" id="kpi-test-acc">…</div>
+    </div>
+    <div class="glass kpi-tile">
+      <div class="kpi-label">TOP-3 ACCURACY</div>
+      <div class="kpi-value" id="kpi-top3-acc">…</div>
+    </div>
+    <div class="glass kpi-tile">
+      <div class="kpi-label">MODEL PARAMETERS</div>
+      <div class="kpi-value" id="kpi-params">…</div>
+    </div>
+    <div class="glass kpi-tile">
+      <div class="kpi-label">MODEL SIZE</div>
+      <div class="kpi-value" id="kpi-model-size">…</div>
+    </div>
+    <div class="glass kpi-tile">
+      <div class="kpi-label">BROWSER INFERENCE</div>
+      <div class="kpi-value" id="kpi-infer-ms">…</div>
+    </div>
+    <div class="glass kpi-tile">
+      <div class="kpi-label">TRAINING TIME</div>
+      <div class="kpi-value" id="kpi-train-time">…</div>
+    </div>
+  </div>
+
+  <!-- CNN vs MLP + per-class side by side -->
+  <div class="charts-row" style="margin-bottom:1.25rem;">
+    <div class="glass chart-wrap">
+      <div class="section-title">CNN vs MLP Comparison</div>
+      <div id="comparison-bars"></div>
+    </div>
+    <div class="glass" style="padding:1rem;">
+      <div class="section-title">Per-Class Accuracy (sorted)</div>
+      <div class="per-class-bars" id="per-class-bars"></div>
+    </div>
+  </div>
+
+  <!-- Learning curves -->
+  <div class="charts-row" style="margin-bottom:1.25rem;">
+    <div class="glass chart-wrap">
+      <div class="section-title">Accuracy Curves</div>
+      <canvas id="chart-acc" style="max-height:280px;"></canvas>
+    </div>
+    <div class="glass chart-wrap">
+      <div class="section-title">Loss Curves</div>
+      <canvas id="chart-loss" style="max-height:280px;"></canvas>
+    </div>
+  </div>
+
+  <!-- Confusion matrix -->
+  <div class="glass" style="margin-bottom:1.25rem;">
+    <div class="section-title" style="padding:1rem 1rem 0;">30×30 Confusion Matrix (CNN, row-normalised recall)</div>
+    <div class="cm-container" id="cm-container"></div>
+  </div>
+
+  <!-- t-SNE -->
+  <div class="glass" id="tsne-canvas-wrap">
+    <div class="section-title" style="padding:1rem 1rem 0;">t-SNE Embedding (1,500 test sketches, 128-d CNN features)</div>
+    <canvas id="tsne-canvas"></canvas>
+    <div class="tsne-tooltip" id="tsne-tooltip" style="display:none;position:absolute;align-items:center;gap:.5rem;background:rgba(10,10,18,.92);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:.4rem .6rem;">
+      <img id="tsne-tt-img" src="" alt="" width="42" height="42"
+        style="image-rendering:pixelated;border-radius:4px;" />
+      <span id="tsne-tt-label" style="font-size:.8rem;color:#e2e8f0;"></span>
+    </div>
+  </div>
+
+  <!-- Shared CM tooltip -->
+  <div class="cm-tooltip" id="cm-tooltip"></div>
+
+</section>
+
+<!-- ============================================================
+     SCREEN 5: About
+     ============================================================ -->
+<section id="screen-about" class="screen">
+  <h1 class="page-title">ℹ️ About DoodleMind</h1>
+
+  <!-- Project info -->
+  <div class="glass about-card">
+    <h2>Project</h2>
+    <p style="font-size:1rem;font-weight:600;color:#fff;margin-bottom:.4rem;">
+      DoodleMind: Real-Time Sketch Recognition using Convolutional Neural Networks
+    </p>
+    <p>A college deep-learning project comparing an MLP baseline against a 3-block CNN trained on
+       300,000 hand-drawn sketches from 30 classes of the Google Quick, Draw! dataset.
+       The trained model is deployed entirely in-browser using ONNX Runtime Web — no server required.</p>
+    <h2 style="margin-top:1rem;">Team</h2>
+    <ul>
+      <li>Your Name</li>
+      <li>Teammate Name</li>
+      <li>Teammate Name</li>
+    </ul>
+    <h2 style="margin-top:1rem;">Dataset Credit</h2>
+    <p>Quick, Draw! Dataset by Google, CC BY 4.0 —
+       <a href="https://quickdraw.withgoogle.com/data" target="_blank" rel="noopener"
+          style="color:#22d3ee;">quickdraw.withgoogle.com/data</a>
+    </p>
+  </div>
+
+  <!-- CNN Architecture SVG -->
+  <div class="glass" style="margin-top:1rem;">
+    <div class="section-title" style="padding:1rem 1rem 0;">CNN Architecture</div>
+    <div class="arch-wrap">
+      <svg viewBox="0 0 920 220" xmlns="http://www.w3.org/2000/svg"
+           style="font-family:'Inter',sans-serif;min-width:600px;">
+
+        <!-- Background -->
+        <rect width="920" height="220" fill="#0f172a" rx="12"/>
+
+        <!-- Helper: layer box macro -->
+        <!-- x, y, w, h, label, sublabel, color -->
+
+        <!-- Input -->
+        <rect x="10" y="70" width="80" height="80" rx="8" fill="#1e293b" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="50" y="104" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="600">Input</text>
+        <text x="50" y="120" text-anchor="middle" fill="#94a3b8" font-size="9">1×28×28</text>
+
+        <!-- Arrow -->
+        <line x1="90" y1="110" x2="108" y2="110" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+        <!-- Block 1 -->
+        <rect x="110" y="50" width="130" height="120" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+        <text x="175" y="82" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="600">Block 1</text>
+        <text x="175" y="98" text-anchor="middle" fill="#94a3b8" font-size="9">Conv(1→32,3×3)×2</text>
+        <text x="175" y="112" text-anchor="middle" fill="#94a3b8" font-size="9">BN + ReLU</text>
+        <text x="175" y="128" text-anchor="middle" fill="#38bdf8" font-size="10" font-weight="600">feat1: 32×28×28</text>
+        <text x="175" y="144" text-anchor="middle" fill="#94a3b8" font-size="9">MaxPool → 32×14×14</text>
+
+        <line x1="240" y1="110" x2="258" y2="110" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+        <!-- Block 2 -->
+        <rect x="260" y="50" width="130" height="120" rx="8" fill="#1e293b" stroke="#818cf8" stroke-width="1.5"/>
+        <text x="325" y="82" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="600">Block 2</text>
+        <text x="325" y="98" text-anchor="middle" fill="#94a3b8" font-size="9">Conv(32→64,3×3)×2</text>
+        <text x="325" y="112" text-anchor="middle" fill="#94a3b8" font-size="9">BN + ReLU</text>
+        <text x="325" y="128" text-anchor="middle" fill="#818cf8" font-size="10" font-weight="600">feat2: 64×14×14</text>
+        <text x="325" y="144" text-anchor="middle" fill="#94a3b8" font-size="9">MaxPool → 64×7×7</text>
+
+        <line x1="390" y1="110" x2="408" y2="110" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+        <!-- Block 3 -->
+        <rect x="410" y="60" width="130" height="100" rx="8" fill="#1e293b" stroke="#a855f7" stroke-width="1.5"/>
+        <text x="475" y="90" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="600">Block 3</text>
+        <text x="475" y="106" text-anchor="middle" fill="#94a3b8" font-size="9">Conv(64→128,3×3)</text>
+        <text x="475" y="120" text-anchor="middle" fill="#94a3b8" font-size="9">BN + ReLU</text>
+        <text x="475" y="136" text-anchor="middle" fill="#a855f7" font-size="10" font-weight="600">128×3×3=1152</text>
+
+        <line x1="540" y1="110" x2="558" y2="110" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+        <!-- Embedding -->
+        <rect x="560" y="70" width="110" height="80" rx="8" fill="#1e293b" stroke="#f472b6" stroke-width="1.5"/>
+        <text x="615" y="102" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="600">Embedding</text>
+        <text x="615" y="118" text-anchor="middle" fill="#94a3b8" font-size="9">Linear(1152→128)</text>
+        <text x="615" y="132" text-anchor="middle" fill="#f472b6" font-size="10" font-weight="600">dim: 128</text>
+
+        <line x1="670" y1="110" x2="688" y2="110" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+        <!-- Dropout -->
+        <rect x="690" y="82" width="80" height="56" rx="8" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+        <text x="730" y="108" text-anchor="middle" fill="#94a3b8" font-size="10">Dropout</text>
+        <text x="730" y="122" text-anchor="middle" fill="#94a3b8" font-size="9">p=0.4</text>
+
+        <line x1="770" y1="110" x2="788" y2="110" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+        <!-- Output -->
+        <rect x="790" y="70" width="110" height="80" rx="8" fill="#1e293b" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="845" y="102" text-anchor="middle" fill="#f1f5f9" font-size="11" font-weight="600">Output</text>
+        <text x="845" y="118" text-anchor="middle" fill="#94a3b8" font-size="9">Linear(128→30)</text>
+        <text x="845" y="134" text-anchor="middle" fill="#22d3ee" font-size="10" font-weight="600">30 classes</text>
+
+        <!-- Arrow marker -->
+        <defs>
+          <marker id="arr" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
+            <path d="M0,0 L6,3 L0,6 Z" fill="#475569"/>
+          </marker>
+        </defs>
+
+        <!-- Legend top-right -->
+        <text x="910" y="18" text-anchor="end" fill="#475569" font-size="9">DoodleMind CNN Architecture</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Self-test -->
+  <div class="glass self-test-wrap" style="margin-top:1rem;">
+    <div class="section-title">🧪 Browser Self-Test</div>
+    <p style="color:#94a3b8;font-size:.88rem;">
+      Runs the 30 reference samples from <code>samples.json</code> through the in-browser ONNX model and
+      reports accuracy. This should closely match the notebook's CNN test accuracy on those same samples.
+    </p>
+    <div>
+      <button class="btn btn-primary" id="btn-self-test">Run Self-test</button>
+    </div>
+    <div class="self-test-result" id="self-test-result"></div>
+    <div class="self-test-breakdown" id="self-test-breakdown"></div>
+  </div>
+
+</section>
+
+</main>
+
+<!-- ============================================================
+     App entry point (ES module)
+     ============================================================ -->
+<script type="module" src="./js/main.js"></script>
+
+</body>
+</html>

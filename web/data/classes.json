@@ -1,0 +1,122 @@
+[
+  {
+    "name": "cat",
+    "emoji": "🐱"
+  },
+  {
+    "name": "dog",
+    "emoji": "🐶"
+  },
+  {
+    "name": "fish",
+    "emoji": "🐟"
+  },
+  {
+    "name": "bird",
+    "emoji": "🐦"
+  },
+  {
+    "name": "butterfly",
+    "emoji": "🦋"
+  },
+  {
+    "name": "tree",
+    "emoji": "🌳"
+  },
+  {
+    "name": "flower",
+    "emoji": "🌸"
+  },
+  {
+    "name": "sun",
+    "emoji": "☀️"
+  },
+  {
+    "name": "moon",
+    "emoji": "🌙"
+  },
+  {
+    "name": "star",
+    "emoji": "⭐"
+  },
+  {
+    "name": "cloud",
+    "emoji": "☁️"
+  },
+  {
+    "name": "mountain",
+    "emoji": "⛰️"
+  },
+  {
+    "name": "house",
+    "emoji": "🏠"
+  },
+  {
+    "name": "car",
+    "emoji": "🚗"
+  },
+  {
+    "name": "bicycle",
+    "emoji": "🚲"
+  },
+  {
+    "name": "airplane",
+    "emoji": "✈️"
+  },
+  {
+    "name": "clock",
+    "emoji": "🕒"
+  },
+  {
+    "name": "cup",
+    "emoji": "☕"
+  },
+  {
+    "name": "key",
+    "emoji": "🔑"
+  },
+  {
+    "name": "umbrella",
+    "emoji": "☂️"
+  },
+  {
+    "name": "eyeglasses",
+    "emoji": "👓"
+  },
+  {
+    "name": "guitar",
+    "emoji": "🎸"
+  },
+  {
+    "name": "pizza",
+    "emoji": "🍕"
+  },
+  {
+    "name": "apple",
+    "emoji": "🍎"
+  },
+  {
+    "name": "banana",
+    "emoji": "🍌"
+  },
+  {
+    "name": "ice cream",
+    "emoji": "🍦"
+  },
+  {
+    "name": "face",
+    "emoji": "😊"
+  },
+  {
+    "name": "hat",
+    "emoji": "🎩"
+  },
+  {
+    "name": "lightning",
+    "emoji": "⚡"
+  },
+  {
+    "name": "snowman",
+    "emoji": "⛄"
+  }
+]
