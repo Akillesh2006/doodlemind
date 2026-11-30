@@ -187,17 +187,7 @@ nav::-webkit-scrollbar { display: none; }
 /* ================================================================
    SCREEN 1: DRAW
    ================================================================ */
-#screen-draw {
-  display: none;
-  grid-template-columns: 1fr 320px;
-  gap: 1.25rem;
-  align-items: start;
-}
-#screen-draw.active { display: grid; }
-
-@media (max-width: 860px) {
-  #screen-draw.active { display: flex; flex-direction: column; }
-}
+#screen-draw.active { display: block; }
 
 /* Canvas wrapper */
 .canvas-wrap {
@@ -674,3 +664,4 @@ nav::-webkit-scrollbar { display: none; }
 /* smooth tab transitions */
 .screen { animation: fadeIn 220ms ease; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+

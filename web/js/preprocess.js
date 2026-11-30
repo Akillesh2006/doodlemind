@@ -23,7 +23,9 @@ export function strokesToInput28(strokes) {
   const MARGIN = 16;
   const STROKE_W = 16;
 
-  const offscreen = new OffscreenCanvas(OFF, OFF);
+  const offscreen = document.createElement('canvas');
+  offscreen.width = OFF;
+  offscreen.height = OFF;
   const ctx = offscreen.getContext('2d');
 
   // Black background (matches dataset: white strokes on black)
@@ -83,7 +85,9 @@ export function strokesToInput28(strokes) {
   }
 
   /* ---- 2. Downscale to 28×28 with high-quality smoothing ---- */
-  const small = new OffscreenCanvas(28, 28);
+  const small = document.createElement('canvas');
+  small.width = 28;
+  small.height = 28;
   const sCtx  = small.getContext('2d');
   sCtx.imageSmoothingEnabled = true;
   sCtx.imageSmoothingQuality = 'high';
@@ -112,3 +116,4 @@ export function input28ToImageData(input28) {
   }
   return new ImageData(rgba, 28, 28);
 }
+
