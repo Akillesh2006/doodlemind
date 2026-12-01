@@ -56,61 +56,207 @@ async function loadAndRenderExperiments() {
     if (!r.ok) return; // hide silently when extras.json is absent
     const extras = await r.json();
     section.style.display = 'block';
+    renderFindings(extras.findings, extras.integrity, extras.meta);
     renderParadigms(extras.paradigms || []);
     renderAblations(extras.ablations || []);
     if (extras.robustness) renderRobustnessCharts(extras.robustness);
+    if (extras.data_efficiency) renderDataEfficiency(extras.data_efficiency);
   } catch (_) {
     // extras.json not present yet; keep panel hidden
   }
 }
 
+function renderFindings(findings, integrity, meta) {
+  const card = document.getElementById('findings-card');
+  const list = document.getElementById('findings-list');
+  const metaEl = document.getElementById('findings-meta');
+  if (!card || !list || !metaEl) return;
+
+  const hasFindings = Array.isArray(findings) && findings.length > 0;
+  if (!hasFindings && !integrity && !meta) return;
+
+  card.style.display = 'block';
+  list.replaceChildren();
+  if (hasFindings) {
+    for (const sentence of findings) {
+      const li = document.createElement('li');
+      li.textContent = String(sentence);
+      list.appendChild(li);
+    }
+  }
+
+  metaEl.replaceChildren();
+  if (integrity && integrity.abs_diff != null) {
+    const line1 = document.createElement('div');
+    line1.textContent = `Test split verified against the deployed model (difference ${integrity.abs_diff})`;
+    metaEl.appendChild(line1);
+  }
+  if (meta) {
+    const gpu = meta.gpu ?? meta.gpu_name ?? 'GPU';
+    const dt = meta.date ? String(meta.date).slice(0, 10) : '';
+    const line2 = document.createElement('div');
+    line2.textContent = dt ? `Run on ${gpu}, ${dt}` : `Run on ${gpu}`;
+    metaEl.appendChild(line2);
+  }
+}
+
 function renderParadigms(paradigms) {
+  const card = document.getElementById('paradigms-card');
   const box = document.getElementById('paradigms-table');
-  if (!box || paradigms.length === 0) return;
-  box.innerHTML = `
-    <table style="width:100%;border-collapse:collapse;font-size:.82rem;">
-      <thead>
-        <tr style="color:#94a3b8;border-bottom:1px solid rgba(255,255,255,0.1);text-align:left;">
-          <th style="padding:.45rem .3rem;">Model</th>
-          <th style="padding:.45rem .3rem;">Params</th>
-          <th style="padding:.45rem .3rem;">Test Acc</th>
-          <th style="padding:.45rem .3rem;">Scope</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${paradigms.map(p => `
-          <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
-            <td style="padding:.45rem .3rem;color:#f1f5f9;font-weight:500;">${p.name}</td>
-            <td style="padding:.45rem .3rem;color:#cbd5e1;">${formatNum(p.params)}</td>
-            <td style="padding:.45rem .3rem;color:#22d3ee;font-weight:600;">${(p.test_acc * 100).toFixed(2)}%</td>
-            <td style="padding:.45rem .3rem;color:#94a3b8;">${p.notes || ''}</td>
-          </tr>
-        `).join('')}
-      </tbody>
-    </table>
-  `;
+  if (!card || !box || paradigms.length === 0) return;
+
+  card.style.display = 'block';
+  const hasSize = paradigms.some(p => p.size_mb !== undefined);
+  const hasCpu = paradigms.some(p => p.cpu_ms !== undefined);
+
+  const table = document.createElement('table');
+  table.style.cssText = 'width:100%;border-collapse:collapse;font-size:.82rem;';
+
+  const thead = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  headRow.style.cssText = 'color:#94a3b8;border-bottom:1px solid rgba(255,255,255,0.1);text-align:left;';
+  const headers = ['Model', 'Params', 'Test Acc'];
+  if (hasSize) headers.push('Size (MB)');
+  if (hasCpu) headers.push('CPU ms');
+  headers.push('Scope');
+
+  for (const h of headers) {
+    const th = document.createElement('th');
+    th.style.padding = '.45rem .3rem';
+    th.textContent = h;
+    headRow.appendChild(th);
+  }
+  thead.appendChild(headRow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement('tbody');
+  for (const p of paradigms) {
+    const tr = document.createElement('tr');
+    tr.style.borderBottom = '1px solid rgba(255,255,255,0.05)';
+
+    const addCell = (txt, css) => {
+      const td = document.createElement('td');
+      td.style.cssText = `padding:.45rem .3rem;${css}`;
+      td.textContent = txt;
+      tr.appendChild(td);
+    };
+
+    addCell(String(p.name ?? ''), 'color:#f1f5f9;font-weight:500;');
+    addCell(p.params != null ? formatNum(p.params) : 'n/a', 'color:#cbd5e1;');
+    addCell(`${(p.test_acc * 100).toFixed(2)}%`, 'color:#22d3ee;font-weight:600;');
+    if (hasSize) {
+      addCell(p.size_mb != null ? Number(p.size_mb).toFixed(2) : 'n/a', 'color:#cbd5e1;');
+    }
+    if (hasCpu) {
+      addCell(p.cpu_ms != null ? Number(p.cpu_ms).toFixed(2) : 'n/a', 'color:#cbd5e1;');
+    }
+    addCell(String(p.notes ?? ''), 'color:#94a3b8;');
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  box.replaceChildren(table);
 }
 
 function renderAblations(ablations) {
+  const card = document.getElementById('ablations-card');
   const box = document.getElementById('ablations-bars');
-  if (!box || ablations.length === 0) return;
-  box.innerHTML = ablations.map(a => `
-    <div style="margin-bottom:.75rem;">
-      <div style="display:flex;justify-content:space-between;font-size:.8rem;margin-bottom:.25rem;">
-        <span style="color:#e2e8f0;">${a.name}</span>
-        <span style="color:#22d3ee;font-weight:600;">${(a.test_acc * 100).toFixed(2)}%</span>
-      </div>
-      <div class="bar-track" style="height:8px;">
-        <div class="bar-fill" style="width:${(a.test_acc * 100).toFixed(1)}%"></div>
-      </div>
-    </div>
-  `).join('');
+  if (!card || !box || ablations.length === 0) return;
+
+  card.style.display = 'block';
+  box.replaceChildren();
+
+  for (const a of ablations) {
+    const wrap = document.createElement('div');
+    wrap.style.marginBottom = '.75rem';
+
+    const top = document.createElement('div');
+    top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-size:.8rem;margin-bottom:.25rem;gap:.5rem;';
+
+    const left = document.createElement('span');
+    left.style.color = '#e2e8f0';
+    left.textContent = String(a.name ?? '');
+
+    if (a.verdict) {
+      const chip = document.createElement('span');
+      chip.className = 'verdict-chip';
+      if (a.verdict === 'within run-to-run noise') {
+        chip.classList.add('verdict-noise');
+        chip.textContent = 'within noise';
+      } else if (a.verdict === 'clearly worse') {
+        chip.classList.add('verdict-worse');
+        chip.textContent = 'clearly worse';
+      } else if (a.verdict === 'clearly better') {
+        chip.classList.add('verdict-better');
+        chip.textContent = 'clearly better';
+      } else {
+        chip.classList.add('verdict-muted');
+        chip.textContent = String(a.verdict);
+      }
+      left.appendChild(chip);
+    }
+
+    const right = document.createElement('span');
+    right.style.cssText = 'color:#22d3ee;font-weight:600;white-space:nowrap;';
+    const pctStr = `${(a.test_acc * 100).toFixed(2)}%`;
+    right.textContent = a.std != null ? `${pctStr} ± ${(a.std * 100).toFixed(2)}%` : pctStr;
+
+    top.appendChild(left);
+    top.appendChild(right);
+
+    const track = document.createElement('div');
+    track.className = 'bar-track';
+    track.style.height = '8px';
+    const fill = document.createElement('div');
+    fill.className = 'bar-fill';
+    fill.style.width = `${(a.test_acc * 100).toFixed(1)}%`;
+    track.appendChild(fill);
+
+    wrap.appendChild(top);
+    wrap.appendChild(track);
+    box.appendChild(wrap);
+  }
+}
+
+function addRobustSeries(datasets, label, points, rgb, dashed) {
+  const hasCI = points.every(p => p.ci_low != null && p.ci_high != null);
+  if (hasCI) {
+    datasets.push({
+      label: '',
+      data: points.map(p => +(p.ci_low * 100).toFixed(2)),
+      borderColor: 'transparent',
+      backgroundColor: 'transparent',
+      pointRadius: 0,
+      fill: false,
+      tension: 0.3,
+    });
+    datasets.push({
+      label: '',
+      data: points.map(p => +(p.ci_high * 100).toFixed(2)),
+      borderColor: 'transparent',
+      backgroundColor: `rgba(${rgb},0.16)`,
+      pointRadius: 0,
+      fill: '-1',
+      tension: 0.3,
+    });
+  }
+  datasets.push(lineDS(label, points.map(d => +(d.acc * 100).toFixed(1)), `rgb(${rgb})`, dashed));
 }
 
 function renderRobustnessCharts(rob) {
+  const row = document.getElementById('robustness-row');
+  if (row) row.style.display = 'grid';
+
   const opts = xLabel => ({
     responsive: true,
-    plugins: { legend: { labels: { color: '#94a3b8', font: { size: 11 } } } },
+    plugins: {
+      legend: {
+        labels: {
+          color: '#94a3b8',
+          font: { size: 11 },
+          filter: item => Boolean(item.text),
+        },
+      },
+    },
     scales: {
       x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' }, title: { display: true, text: xLabel, color: '#64748b' } },
       y: { min: 0, max: 100, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' }, title: { display: true, text: 'Accuracy (%)', color: '#64748b' } },
@@ -118,32 +264,115 @@ function renderRobustnessCharts(rob) {
   });
 
   if (rob.rotation_deg && rob.translation_px) {
+    const ds = [];
+    addRobustSeries(ds, 'Rotation (°)', rob.rotation_deg, '34,211,238', false);
+    addRobustSeries(ds, 'Translation (step)', rob.translation_px, '168,85,247', true);
+    if (rob.baseline_acc != null) {
+      const bVal = +(rob.baseline_acc * 100).toFixed(1);
+      ds.push(lineDS('Baseline', rob.rotation_deg.map(() => bVal), '#64748b', true));
+    }
     new Chart(document.getElementById('chart-robust-geom'), {
       type: 'line',
-      data: {
-        labels: rob.rotation_deg.map(d => `${d.x}°`),
-        datasets: [
-          lineDS('Rotation (°)', rob.rotation_deg.map(d => +(d.acc * 100).toFixed(1)), '#22d3ee', false),
-          lineDS('Translation (step)', rob.translation_px.map(d => +(d.acc * 100).toFixed(1)), '#a855f7', true),
-        ],
-      },
+      data: { labels: rob.rotation_deg.map(d => `${d.x}°`), datasets: ds },
       options: opts('Perturbation Level'),
     });
   }
 
   if (rob.dilation_steps && rob.salt_noise_pct) {
+    const ds = [];
+    addRobustSeries(ds, 'Salt Noise (%)', rob.salt_noise_pct, '244,114,182', false);
+    addRobustSeries(ds, 'Dilation (0/1/2)', rob.dilation_steps, '52,211,153', true);
+    if (rob.baseline_acc != null) {
+      const bVal = +(rob.baseline_acc * 100).toFixed(1);
+      ds.push(lineDS('Baseline', rob.salt_noise_pct.map(() => bVal), '#64748b', true));
+    }
     new Chart(document.getElementById('chart-robust-noise'), {
       type: 'line',
-      data: {
-        labels: rob.salt_noise_pct.map(d => `${d.x}%`),
-        datasets: [
-          lineDS('Salt Noise (%)', rob.salt_noise_pct.map(d => +(d.acc * 100).toFixed(1)), '#f472b6', false),
-          lineDS('Dilation (0/1/2)', rob.dilation_steps.map(d => +(d.acc * 100).toFixed(1)), '#34d399', true),
-        ],
-      },
+      data: { labels: rob.salt_noise_pct.map(d => `${d.x}%`), datasets: ds },
       options: opts('Noise / Thickening Level'),
     });
   }
+
+  if (rob.phone_like && rob.phone_like.acc != null) {
+    const tile = document.getElementById('phone-like-tile');
+    const accEl = document.getElementById('phone-like-acc');
+    const ciEl = document.getElementById('phone-like-ci');
+    if (tile && accEl && ciEl) {
+      tile.style.display = 'block';
+      accEl.textContent = `${(rob.phone_like.acc * 100).toFixed(2)}%`;
+      if (rob.phone_like.ci_low != null && rob.phone_like.ci_high != null) {
+        ciEl.textContent = `95% CI: [${(rob.phone_like.ci_low * 100).toFixed(1)}%, ${(rob.phone_like.ci_high * 100).toFixed(1)}%]`;
+      }
+    }
+  }
+}
+
+function renderDataEfficiency(eff) {
+  const card = document.getElementById('data-efficiency-card');
+  const canvasEl = document.getElementById('chart-data-efficiency');
+  if (!card || !canvasEl || !Array.isArray(eff.points) || eff.points.length === 0) return;
+
+  card.style.display = 'block';
+  const datasets = [
+    {
+      label: 'CNN from scratch',
+      data: eff.points.map(pt => ({ x: pt.n_per_class, y: +(pt.cnn_acc * 100).toFixed(2) })),
+      borderColor: '#22d3ee',
+      borderWidth: 2.2,
+      pointRadius: 3.5,
+      tension: 0.2,
+      fill: false,
+    },
+    {
+      label: 'CLIP linear probe',
+      data: eff.points.map(pt => ({ x: pt.n_per_class, y: +(pt.clip_probe_acc * 100).toFixed(2) })),
+      borderColor: '#a855f7',
+      borderWidth: 2.2,
+      pointRadius: 3.5,
+      tension: 0.2,
+      fill: false,
+    },
+  ];
+
+  if (eff.clip_zero_shot_acc != null) {
+    const zs = +(eff.clip_zero_shot_acc * 100).toFixed(2);
+    datasets.push({
+      label: 'CLIP zero-shot',
+      data: eff.points.map(pt => ({ x: pt.n_per_class, y: zs })),
+      borderColor: '#f472b6',
+      borderWidth: 1.8,
+      borderDash: [6, 4],
+      pointRadius: 0,
+      fill: false,
+    });
+  }
+
+  new Chart(canvasEl, {
+    type: 'line',
+    data: { datasets },
+    options: {
+      responsive: true,
+      plugins: { legend: { labels: { color: '#94a3b8', font: { size: 11 } } } },
+      scales: {
+        x: {
+          type: 'logarithmic',
+          ticks: {
+            color: '#94a3b8',
+            callback: val => Number.isInteger(Math.log10(val)) || [10, 50, 250, 1000].includes(val) ? val : '',
+          },
+          grid: { color: 'rgba(255,255,255,0.05)' },
+          title: { display: true, text: 'Images per class (log scale)', color: '#64748b' },
+        },
+        y: {
+          min: 0,
+          max: 100,
+          ticks: { color: '#94a3b8' },
+          grid: { color: 'rgba(255,255,255,0.05)' },
+          title: { display: true, text: 'Test Accuracy (%)', color: '#64748b' },
+        },
+      },
+    },
+  });
 }
 
 /* ================================================================

@@ -396,18 +396,25 @@
   <div id="experiments-section" style="display:none;margin-top:1.5rem;">
     <h2 class="page-title" style="font-size:1.3rem;margin-bottom:1rem;">🧪 Experiments: Ablations, Robustness & Pretrained Models</h2>
 
+    <!-- Findings & Integrity summary -->
+    <div class="glass chart-wrap" id="findings-card" style="display:none;margin-bottom:1.25rem;">
+      <div class="section-title">What we found</div>
+      <ul class="findings-list" id="findings-list"></ul>
+      <div class="findings-meta" id="findings-meta"></div>
+    </div>
+
     <div class="charts-row" style="margin-bottom:1.25rem;">
-      <div class="glass chart-wrap">
+      <div class="glass chart-wrap" id="paradigms-card" style="display:none;">
         <div class="section-title">Specialist vs. Generalist & Fine-Tuned</div>
-        <div id="paradigms-table"></div>
+        <div id="paradigms-table" style="overflow-x:auto;"></div>
       </div>
-      <div class="glass chart-wrap">
+      <div class="glass chart-wrap" id="ablations-card" style="display:none;">
         <div class="section-title">CNN Ablation Study (Test Top-1)</div>
         <div id="ablations-bars"></div>
       </div>
     </div>
 
-    <div class="charts-row">
+    <div class="charts-row" id="robustness-row" style="display:none;margin-bottom:1.25rem;">
       <div class="glass chart-wrap">
         <div class="section-title">Robustness: Rotation & Translation</div>
         <canvas id="chart-robust-geom" style="max-height:240px;"></canvas>
@@ -415,6 +422,22 @@
       <div class="glass chart-wrap">
         <div class="section-title">Robustness: Stroke Thickening & Salt Noise</div>
         <canvas id="chart-robust-noise" style="max-height:240px;"></canvas>
+      </div>
+    </div>
+
+    <!-- Phone-like drawing stat tile + Data efficiency chart -->
+    <div class="charts-row">
+      <div class="glass chart-wrap" id="phone-like-tile" style="display:none;">
+        <div class="section-title">📱 Phone-like Drawing</div>
+        <div class="kpi-value" id="phone-like-acc" style="margin:.25rem 0;">…</div>
+        <div id="phone-like-ci" style="font-size:.8rem;color:#94a3b8;"></div>
+        <p style="font-size:.78rem;color:#64748b;margin-top:.5rem;">
+          Combined perturbation: 1 px stroke thickening + 2 px shift + 2% salt noise.
+        </p>
+      </div>
+      <div class="glass chart-wrap" id="data-efficiency-card" style="display:none;">
+        <div class="section-title">How much data does each approach need?</div>
+        <canvas id="chart-data-efficiency" style="max-height:240px;"></canvas>
       </div>
     </div>
   </div>
