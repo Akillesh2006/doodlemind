@@ -22,6 +22,9 @@
   <!-- canvas-confetti -->
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
 
+  <!-- qrcode-generator (pinned) -->
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+
   <!-- App styles -->
   <link rel="stylesheet" href="./css/style.css" />
 </head>
@@ -52,8 +55,29 @@
       <button class="nav-tab" data-tab="dashboard">📊 Dashboard</button>
       <button class="nav-tab" data-tab="about">ℹ️ About</button>
     </nav>
+    <div class="header-controls">
+      <div class="lang-group" role="group" aria-label="Language">
+        <button class="lang-btn active" data-lang="en">EN</button>
+        <button class="lang-btn" data-lang="ta">தமிழ்</button>
+        <button class="lang-btn" data-lang="hi">हिन्दी</button>
+      </div>
+      <button class="icon-btn" id="btn-voice" aria-pressed="false" title="Toggle voice">🔇</button>
+      <button class="icon-btn" id="btn-qr" title="Open on phone">📱 Open on phone</button>
+    </div>
   </div>
+  <div class="voice-notice" id="voice-notice"></div>
 </header>
+
+<!-- QR Code Modal -->
+<div class="modal-backdrop" id="qr-modal" role="dialog" aria-modal="true" aria-label="Open on phone">
+  <div class="glass modal-card">
+    <div class="section-title" style="margin-bottom:0;">📱 Open on your phone</div>
+    <p style="font-size:.82rem;color:#94a3b8;">Scan this QR code to open DoodleMind on your phone.</p>
+    <div id="qr-code-box"></div>
+    <div id="qr-url" style="font-size:.72rem;color:#64748b;word-break:break-all;"></div>
+    <button class="btn" id="btn-qr-close">Close</button>
+  </div>
+</div>
 
 <!-- ============================================================
      SCREEN 1: Draw
@@ -65,8 +89,15 @@
 
     <!-- Left: canvas -->
     <div>
+      <!-- Watch AI Demo narration bar -->
+      <div class="glass demo-narration" id="demo-narration">
+        <canvas class="demo-thumb" id="demo-thumb-28" width="28" height="28"></canvas>
+        <span id="demo-narration-text"></span>
+      </div>
+
       <div class="canvas-wrap">
         <canvas id="draw-canvas"></canvas>
+        <canvas id="explain-overlay"></canvas>
         <div class="canvas-hint">
           <span class="hint-icon">✏️</span>
           <span class="hint-text">Draw anything — I'll guess what it is!</span>
@@ -76,7 +107,14 @@
       <div class="canvas-buttons">
         <button class="btn" id="btn-undo">↩ Undo <kbd style="font-size:.7rem;opacity:.6;">Z</kbd></button>
         <button class="btn" id="btn-clear">🗑 Clear <kbd style="font-size:.7rem;opacity:.6;">C</kbd></button>
+        <button class="btn btn-primary" id="btn-why">🔍 Why?</button>
+        <label class="auto-explain-label">
+          <input type="checkbox" id="chk-auto-explain" /> Auto-explain
+        </label>
+        <button class="btn" id="btn-replay" disabled>▶ Replay</button>
+        <button class="btn btn-primary" id="btn-watch-demo">▶ Watch AI demo</button>
       </div>
+      <div class="explain-caption" id="explain-caption"></div>
     </div>
 
     <!-- Right: predictions panel -->
@@ -112,6 +150,21 @@
             Start drawing to see predictions
           </div>
         </div>
+      </div>
+
+      <!-- Known 30 classes info chip popover -->
+      <div class="known-classes-wrap">
+        <button class="btn" id="btn-known-classes" style="font-size:.78rem;">💡 I know these 30 things</button>
+        <div class="known-classes-popover" id="known-classes-popover">
+          <div style="font-size:.78rem;color:#94a3b8;margin-bottom:.5rem;">30 sketch classes I recognize:</div>
+          <div class="known-classes-chips" id="known-classes-chips"></div>
+        </div>
+      </div>
+
+      <!-- Stroke-by-stroke confidence timeline -->
+      <div class="glass" id="timeline-card" style="display:none;padding:.85rem 1rem;">
+        <div class="section-title" id="timeline-title" style="font-size:.9rem;margin-bottom:.5rem;">How my guess changed</div>
+        <canvas id="timeline-chart" style="max-height:160px;"></canvas>
       </div>
 
     </div><!-- /predictions-panel -->
@@ -183,14 +236,19 @@
 <section id="screen-game" class="screen">
   <h1 class="page-title">🎮 Quick Draw Game</h1>
 
+  <div class="game-mode-switch">
+    <button class="game-mode-btn active" data-mode="classic">🎯 Classic</button>
+    <button class="game-mode-btn" data-mode="trick">🎭 Trick the AI</button>
+  </div>
+
   <!-- Start screen -->
   <div id="game-start-screen" style="display:flex;flex-direction:column;align-items:center;gap:1.5rem;">
-    <div class="glass game-card" style="max-width:420px;text-align:center;">
+    <div class="glass game-card" style="max-width:440px;text-align:center;">
       <div style="font-size:3rem;">🎨</div>
       <h2 style="font-family:'Space Grotesk',sans-serif;font-size:1.4rem;font-weight:700;color:#fff;">
-        Can you fool the AI?
+        Can you beat the AI?
       </h2>
-      <p style="color:#94a3b8;font-size:.9rem;">
+      <p id="game-mode-desc" style="color:#94a3b8;font-size:.9rem;">
         6 rounds · 20 seconds each<br>
         Draw the class shown — win when the model recognises it at ≥60% confidence.
       </p>
@@ -223,6 +281,19 @@
       </div>
 
       <div class="game-status" id="game-status"></div>
+
+      <!-- Trick the AI blind-spot comparison -->
+      <div class="trick-blindspot" id="trick-blindspot">
+        <div class="trick-blindspot-item">
+          <canvas id="trick-player-28" width="28" height="28"></canvas>
+          <span>What AI saw</span>
+        </div>
+        <span style="color:#22d3ee;font-weight:700;">≈</span>
+        <div class="trick-blindspot-item">
+          <canvas id="trick-sample-28" width="28" height="28"></canvas>
+          <span>Real dataset sample</span>
+        </div>
+      </div>
     </div>
 
   </div><!-- /game-round-ui -->
@@ -333,11 +404,14 @@
   <div class="glass about-card">
     <h2>Project</h2>
     <p style="font-size:1rem;font-weight:600;color:#fff;margin-bottom:.4rem;">
-      DoodleMind: Real-Time Sketch Recognition using Convolutional Neural Networks
+      DoodleMind: an explainable, multilingual sketch-recognition tool that shows why it guessed and admits when it is unsure
     </p>
-    <p>A college deep-learning project comparing an MLP baseline against a 3-block CNN trained on
-       300,000 hand-drawn sketches from 30 classes of the Google Quick, Draw! dataset.
-       The trained model is deployed entirely in-browser using ONNX Runtime Web — no server required.</p>
+    <p>Built for learners and classrooms using a 3-block CNN trained on 300,000 hand-drawn sketches across 30 classes (93.1% test accuracy with 290,942 parameters — 46% fewer than the 540,958-parameter MLP baseline). Runs entirely in-browser with ONNX Runtime Web.</p>
+    <ul>
+      <li><strong>You can see why it decided:</strong> occlusion sensitivity highlights the strokes that convinced the AI.</li>
+      <li><strong>It is honest:</strong> admits uncertainty on scribbles or lookalikes instead of bluffing.</li>
+      <li><strong>It speaks your language:</strong> displays and speaks answers aloud in English, Tamil, or Hindi.</li>
+    </ul>
     <h2 style="margin-top:1rem;">Team</h2>
     <ul>
       <li>Your Name</li>

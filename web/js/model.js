@@ -37,8 +37,17 @@ export async function loadModel(onStatus) {
   }
 }
 
+/** Compute numerically stable softmax probabilities from raw logits. */
+function softmax(logits) {
+  const maxLogit = Math.max(...logits);
+  const exps = logits.map(v => Math.exp(v - maxLogit));
+  const sumExp = exps.reduce((a, b) => a + b, 0);
+  return exps.map(v => v / sumExp);
+}
+
 /** Run inference on a 28×28 Float32Array (784 values, [0,1]).
  *  Returns { topLabel, topEmoji, topProb, top5, feat1, feat2, logits }.
+ *  Note: `logits` holds softmax probabilities.
  */
 export async function runInference(input28) {
   if (!session) throw new Error('Model not loaded');
@@ -47,15 +56,11 @@ export async function runInference(input28) {
   const feeds = { input: tensor };
   const results = await session.run(feeds);
 
-  const logits = Array.from(results.logits.data);
+  const rawLogits = Array.from(results.logits.data);
   const feat1  = results.feat1.data;   // Float32Array [32*28*28]
   const feat2  = results.feat2.data;   // Float32Array [64*14*14]
 
-  // Softmax
-  const maxLogit = Math.max(...logits);
-  const exps = logits.map(v => Math.exp(v - maxLogit));
-  const sumExp = exps.reduce((a, b) => a + b, 0);
-  const probs = exps.map(v => v / sumExp);
+  const probs = softmax(rawLogits);
 
   // Top-5 sorted
   const indexed = probs.map((p, i) => ({ i, p }));
@@ -76,6 +81,15 @@ export async function runInference(input28) {
     logits: probs,
     input28,
   };
+}
+
+/** Run the session and return ONLY the softmax probabilities array (length 30). */
+export async function runProbs(input28) {
+  if (!session) throw new Error('Model not loaded');
+
+  const tensor = new ort.Tensor('float32', input28, [1, 1, 28, 28]);
+  const results = await session.run({ input: tensor });
+  return softmax(Array.from(results.logits.data));
 }
 
 /**
@@ -103,3 +117,4 @@ export async function benchmarkInference() {
   state.inferenceMs = +median.toFixed(2);
   state.emit('inferenceMs', state.inferenceMs);
 }
+

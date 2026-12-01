@@ -140,3 +140,4 @@ function clearBrainCanvas(canvas, msg, fillColor) {
   ctx.fillStyle = fillColor;
   ctx.fillRect(0, 0, 28, 28);
 }
+

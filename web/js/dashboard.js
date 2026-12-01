@@ -394,3 +394,4 @@ function formatNum(n) {
 function genPalette(n) {
   return Array.from({ length: n }, (_, i) => `hsl(${Math.round(i*360/n)},80%,60%)`);
 }
+

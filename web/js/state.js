@@ -4,8 +4,11 @@
  */
 
 export const state = {
-  /** Array of stroke arrays; each stroke is [{x,y}, ...] in canvas pixels */
+  /** Array of stroke arrays; each stroke is [{x,y,t}, ...] in canvas pixels */
   strokes: [],
+
+  /** Per-committed-stroke prediction history for confidence timeline */
+  history: [],
 
   /** Last model output (updated after every inference) */
   lastResult: null,
@@ -46,3 +49,4 @@ export const state = {
     (this._listeners[event] || []).forEach(fn => fn(data));
   },
 };
+

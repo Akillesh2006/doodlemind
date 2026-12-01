@@ -3,13 +3,16 @@
  * Loads data, bootstraps the model, wires up tabs, and launches each screen.
  */
 
-import { state }              from './state.js';
+import { state } from './state.js';
 import { loadModel, benchmarkInference } from './model.js';
-import { initDraw, initPredictionUI }    from './draw.js';
-import { initBrain }          from './brain.js';
-import { initGame }           from './game.js';
-import { initDashboard }      from './dashboard.js';
-import { initAbout }          from './about.js';
+import { initI18n } from './i18n.js';
+import { initDraw, initPredictionUI } from './draw.js';
+import { initExplain } from './explain.js';
+import { initDemo } from './demo.js';
+import { initBrain } from './brain.js';
+import { initGame } from './game.js';
+import { initDashboard } from './dashboard.js';
+import { initAbout } from './about.js';
 
 const DATA_FILES = {
   classes: './data/classes.json',
@@ -68,7 +71,10 @@ async function bootstrap() {
 
   /* ---- 3. Init screens ---- */
   setStatus('Initialising…');
+  await initI18n();
   initDraw();
+  initExplain();
+  initDemo();
   initPredictionUI();
   initBrain();
   initGame();
@@ -119,3 +125,4 @@ async function fetchJSON(url) {
 
 // Kick off
 bootstrap();
+

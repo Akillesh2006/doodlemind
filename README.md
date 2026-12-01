@@ -1,14 +1,18 @@
 # DoodleMind 🧠✏️
 
-> **Real-Time Sketch Recognition using Convolutional Neural Networks**  
-> A college deep-learning project — PyTorch training on Google Colab, deployed in-browser with ONNX Runtime Web.
+> **An explainable, multilingual sketch-recognition tool that shows why it guessed and admits when it is unsure**  
+> PyTorch training on Google Colab, deployed in-browser with ONNX Runtime Web.
 
 ---
 
 ## What It Does
 
-DoodleMind lets you draw anything in a browser canvas and instantly recognises it from **30 sketch classes** using a CNN trained on 300,000 Google Quick, Draw! sketches.  
-The model runs entirely **in the browser** — no backend, no server-side inference.
+DoodleMind lets anyone draw in a browser canvas and instantly recognises sketches from **30 classes** using a CNN trained on 300,000 Google Quick, Draw! sketches — running entirely **in the browser** with no backend.
+
+1. **You can see why it decided:** `🔍 Why?` occlusion sensitivity highlights the parts of your drawing that convinced the AI.
+2. **It is honest:** admits uncertainty (`"I'm not sure. Maybe a cat or a dog?"`) on ambiguous sketches and scribbles, and challenges you to find blind spots in **Trick the AI** mode.
+3. **It speaks your language:** translates labels and speaks answers aloud in **English**, **Tamil (தமிழ்)**, and **Hindi (हिन्दी)** for learners.
+4. **Watch AI demo & Replay:** animates real human sketches stroke-by-stroke with plain-English narration and a stroke-by-stroke confidence timeline.
 
 | Feature | Detail |
 |---------|--------|
@@ -157,3 +161,4 @@ Strokes are re-rendered on a 256×256 offscreen canvas (black background, white 
 | Charts | Chart.js 4.4 |
 | Fonts | Space Grotesk + Inter (Google Fonts) |
 | Animations | canvas-confetti |
+

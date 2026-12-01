@@ -12,9 +12,9 @@
  * - Return Float32Array of length 784, shape [1,1,28,28]
  */
 
-/** Build a 28×28 Float32Array from the current strokes array.
- *  Returns null if strokes is empty. */
-export function strokesToInput28(strokes) {
+/** Build a 28×28 Float32Array plus its 256×256 normalization transform metadata.
+ *  Returns { input, scale, offsetX, offsetY } or null if strokes is empty. */
+export function strokesToInput28WithMeta(strokes) {
   if (!strokes || strokes.length === 0) return null;
   if (strokes.every(s => s.length === 0)) return null;
 
@@ -100,7 +100,14 @@ export function strokesToInput28(strokes) {
     input[i] = imgData.data[i * 4] / 255.0;  // R channel (== G == B for greyscale)
   }
 
-  return input;
+  return { input, scale, offsetX, offsetY };
+}
+
+/** Build a 28×28 Float32Array from the current strokes array.
+ *  Returns null if strokes is empty. */
+export function strokesToInput28(strokes) {
+  const meta = strokesToInput28WithMeta(strokes);
+  return meta ? meta.input : null;
 }
 
 /** Convert a [0,1] Float32Array of 784 values to a Uint8ClampedArray ImageData

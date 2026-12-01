@@ -58,3 +58,4 @@ async function runSelfTest() {
   btn.disabled = false;
   btn.textContent = 'Run Self-test Again';
 }
+
