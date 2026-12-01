@@ -41,6 +41,109 @@ function renderDashboard() {
   renderPerClassBars(m);
   renderConfusionMatrix(m);
   renderTSNE();
+  loadAndRenderExperiments();
+}
+
+let experimentsLoaded = false;
+async function loadAndRenderExperiments() {
+  if (experimentsLoaded) return;
+  experimentsLoaded = true;
+  const section = document.getElementById('experiments-section');
+  if (!section) return;
+
+  try {
+    const r = await fetch('./data/extras.json');
+    if (!r.ok) return; // hide silently when extras.json is absent
+    const extras = await r.json();
+    section.style.display = 'block';
+    renderParadigms(extras.paradigms || []);
+    renderAblations(extras.ablations || []);
+    if (extras.robustness) renderRobustnessCharts(extras.robustness);
+  } catch (_) {
+    // extras.json not present yet; keep panel hidden
+  }
+}
+
+function renderParadigms(paradigms) {
+  const box = document.getElementById('paradigms-table');
+  if (!box || paradigms.length === 0) return;
+  box.innerHTML = `
+    <table style="width:100%;border-collapse:collapse;font-size:.82rem;">
+      <thead>
+        <tr style="color:#94a3b8;border-bottom:1px solid rgba(255,255,255,0.1);text-align:left;">
+          <th style="padding:.45rem .3rem;">Model</th>
+          <th style="padding:.45rem .3rem;">Params</th>
+          <th style="padding:.45rem .3rem;">Test Acc</th>
+          <th style="padding:.45rem .3rem;">Scope</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${paradigms.map(p => `
+          <tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
+            <td style="padding:.45rem .3rem;color:#f1f5f9;font-weight:500;">${p.name}</td>
+            <td style="padding:.45rem .3rem;color:#cbd5e1;">${formatNum(p.params)}</td>
+            <td style="padding:.45rem .3rem;color:#22d3ee;font-weight:600;">${(p.test_acc * 100).toFixed(2)}%</td>
+            <td style="padding:.45rem .3rem;color:#94a3b8;">${p.notes || ''}</td>
+          </tr>
+        `).join('')}
+      </tbody>
+    </table>
+  `;
+}
+
+function renderAblations(ablations) {
+  const box = document.getElementById('ablations-bars');
+  if (!box || ablations.length === 0) return;
+  box.innerHTML = ablations.map(a => `
+    <div style="margin-bottom:.75rem;">
+      <div style="display:flex;justify-content:space-between;font-size:.8rem;margin-bottom:.25rem;">
+        <span style="color:#e2e8f0;">${a.name}</span>
+        <span style="color:#22d3ee;font-weight:600;">${(a.test_acc * 100).toFixed(2)}%</span>
+      </div>
+      <div class="bar-track" style="height:8px;">
+        <div class="bar-fill" style="width:${(a.test_acc * 100).toFixed(1)}%"></div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderRobustnessCharts(rob) {
+  const opts = xLabel => ({
+    responsive: true,
+    plugins: { legend: { labels: { color: '#94a3b8', font: { size: 11 } } } },
+    scales: {
+      x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' }, title: { display: true, text: xLabel, color: '#64748b' } },
+      y: { min: 0, max: 100, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' }, title: { display: true, text: 'Accuracy (%)', color: '#64748b' } },
+    },
+  });
+
+  if (rob.rotation_deg && rob.translation_px) {
+    new Chart(document.getElementById('chart-robust-geom'), {
+      type: 'line',
+      data: {
+        labels: rob.rotation_deg.map(d => `${d.x}°`),
+        datasets: [
+          lineDS('Rotation (°)', rob.rotation_deg.map(d => +(d.acc * 100).toFixed(1)), '#22d3ee', false),
+          lineDS('Translation (step)', rob.translation_px.map(d => +(d.acc * 100).toFixed(1)), '#a855f7', true),
+        ],
+      },
+      options: opts('Perturbation Level'),
+    });
+  }
+
+  if (rob.dilation_steps && rob.salt_noise_pct) {
+    new Chart(document.getElementById('chart-robust-noise'), {
+      type: 'line',
+      data: {
+        labels: rob.salt_noise_pct.map(d => `${d.x}%`),
+        datasets: [
+          lineDS('Salt Noise (%)', rob.salt_noise_pct.map(d => +(d.acc * 100).toFixed(1)), '#f472b6', false),
+          lineDS('Dilation (0/1/2)', rob.dilation_steps.map(d => +(d.acc * 100).toFixed(1)), '#34d399', true),
+        ],
+      },
+      options: opts('Noise / Thickening Level'),
+    });
+  }
 }
 
 /* ================================================================

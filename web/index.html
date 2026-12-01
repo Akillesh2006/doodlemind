@@ -392,6 +392,33 @@
   <!-- Shared CM tooltip -->
   <div class="cm-tooltip" id="cm-tooltip"></div>
 
+  <!-- Experiments Panel (auto-shown when web/data/extras.json is present) -->
+  <div id="experiments-section" style="display:none;margin-top:1.5rem;">
+    <h2 class="page-title" style="font-size:1.3rem;margin-bottom:1rem;">🧪 Experiments: Ablations, Robustness & Pretrained Models</h2>
+
+    <div class="charts-row" style="margin-bottom:1.25rem;">
+      <div class="glass chart-wrap">
+        <div class="section-title">Specialist vs. Generalist & Fine-Tuned</div>
+        <div id="paradigms-table"></div>
+      </div>
+      <div class="glass chart-wrap">
+        <div class="section-title">CNN Ablation Study (Test Top-1)</div>
+        <div id="ablations-bars"></div>
+      </div>
+    </div>
+
+    <div class="charts-row">
+      <div class="glass chart-wrap">
+        <div class="section-title">Robustness: Rotation & Translation</div>
+        <canvas id="chart-robust-geom" style="max-height:240px;"></canvas>
+      </div>
+      <div class="glass chart-wrap">
+        <div class="section-title">Robustness: Stroke Thickening & Salt Noise</div>
+        <canvas id="chart-robust-noise" style="max-height:240px;"></canvas>
+      </div>
+    </div>
+  </div>
+
 </section>
 
 <!-- ============================================================
